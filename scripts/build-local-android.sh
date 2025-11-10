@@ -142,6 +142,13 @@ update_repo() {
     fi
 }
 
+# Function to get the repository name from git
+get_repo_name() {
+    local repo_url=$(git config --get remote.origin.url)
+    local repo_name=$(basename -s .git "$repo_url")
+    echo "$repo_name"
+}
+
 # Function to get version from VERSION file
 get_version() {
     cd "$PROJECT_DIR"
@@ -383,16 +390,17 @@ build_addon() {
 # Function to package the addon
 package_addon() {
     local version="$1"
+    local repo_name="$2"
     print_info "Verifying packaged addon..."
     
     # Packaging is now done inside Docker during build
     # Just verify the zip file was created
-    print_info "Looking for: $PROJECT_DIR/pvr.jellyfin-${version}.zip"
+    print_info "Looking for: $PROJECT_DIR/${repo_name}-${version}.zip"
     print_info "Available zip files:"
     ls -la "$PROJECT_DIR"/*.zip 2>/dev/null || echo "  No zip files found"
     
-    if [ -f "$PROJECT_DIR/pvr.jellyfin-${version}.zip" ]; then
-        print_success "Addon packaged: pvr.jellyfin-${version}.zip"
+    if [ -f "$PROJECT_DIR/${repo_name}-${version}.zip" ]; then
+        print_success "Addon packaged: ${repo_name}-${version}.zip"
         return 0
     else
         print_error "Packaging failed - zip file not found"
@@ -425,6 +433,7 @@ package_repository() {
 # Function to create GitHub release
 create_release() {
     local version="$1"
+    local repo_name="$2"
     print_info "Creating GitHub release for version $version..."
     
     cd "$PROJECT_DIR"
@@ -435,7 +444,7 @@ create_release() {
     fi
     
     # Create release notes
-    local release_notes="## pvr.jellyfin ${version}
+    local release_notes="## ${repo_name} ${version}
 
 **Platform:** Android ARM 32-bit (armeabi-v7a)
 **Built:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")
@@ -443,16 +452,16 @@ create_release() {
 
 ### Installation
 
-1. Download \`repository.jellyfin.pvr-${version}.zip\`
+1. Download \`repository.northernpowerhouse-${version}.zip\`
 2. Install the repository zip in Kodi
-3. Install pvr.jellyfin from the repository
+3. Install ${repo_name} from the repository
 
-Or install \`pvr.jellyfin-${version}.zip\` directly.
+Or install \`${repo_name}-${version}.zip\` directly.
 
 ### Files
 
-- \`pvr.jellyfin-${version}.zip\` - The addon package
-- \`repository.jellyfin.pvr-${version}.zip\` - Repository addon for easy updates
+- \`${repo_name}-${version}.zip\` - The addon package
+- \`repository.northernpowerhouse-${version}.zip\` - Repository addon for easy updates
 
 ---
 
@@ -460,22 +469,24 @@ Built with ❤️ using automated Docker-based build system
 "
     
     # Check if release already exists
-    if gh release view "$version" &>/dev/null; then
+    if gh release view "$version" --repo "northernpowerhouse/northernpowerhouse.github.io" &>/dev/null; then
         print_warning "Release $version already exists, updating addon asset..."
-        gh release delete-asset "$version" "pvr.jellyfin-${version}.zip" --yes 2>/dev/null || true
+        gh release delete-asset "$version" "${repo_name}-${version}.zip" --repo "northernpowerhouse/northernpowerhouse.github.io" --yes 2>/dev/null || true
         
         # Upload new addon asset
         print_info "Uploading addon package to existing release..."
         gh release upload "$version" \
-            "$PROJECT_DIR/pvr.jellyfin-${version}.zip" \
+            "$PROJECT_DIR/${repo_name}-${version}.zip" \
+            --repo "northernpowerhouse/northernpowerhouse.github.io" \
             --clobber
         
         # Only upload repository if it was just rebuilt
         if [ -f "$PROJECT_DIR/.repo-just-built" ]; then
             print_info "Uploading repository package (was rebuilt)..."
-            gh release delete-asset "$version" "repository.jellyfin.pvr-${version}.zip" --yes 2>/dev/null || true
+            gh release delete-asset "$version" "repository.northernpowerhouse-${version}.zip" --repo "northernpowerhouse/northernpowerhouse.github.io" --yes 2>/dev/null || true
             gh release upload "$version" \
-                "$PROJECT_DIR/repository.jellyfin.pvr-${version}.zip" \
+                "$PROJECT_DIR/repository.northernpowerhouse-${version}.zip" \
+                --repo "northernpowerhouse/northernpowerhouse.github.io" \
                 --clobber
             rm "$PROJECT_DIR/.repo-just-built"
         fi
@@ -486,63 +497,66 @@ Built with ❤️ using automated Docker-based build system
         print_info "Creating new release..."
         
         # Prepare assets to upload
-        local assets=("$PROJECT_DIR/pvr.jellyfin-${version}.zip")
+        local assets=("$PROJECT_DIR/${repo_name}-${version}.zip")
         
         # Only include repository if it exists
-        if [ -f "$PROJECT_DIR/repository.jellyfin.pvr-${version}.zip" ]; then
-            assets+=("$PROJECT_DIR/repository.jellyfin.pvr-${version}.zip")
+        if [ -f "$PROJECT_DIR/repository.northernpowerhouse-${version}.zip" ]; then
+            assets+=("$PROJECT_DIR/repository.northernpowerhouse-${version}.zip")
         fi
         
         gh release create "$version" \
             "${assets[@]}" \
-            --title "pvr.jellyfin $version" \
+            --repo "northernpowerhouse/northernpowerhouse.github.io" \
+            --title "${repo_name} $version" \
             --notes "$release_notes"
         
         print_success "Release $version created successfully"
     fi
     
     # Get release URL
-    local release_url=$(gh release view "$version" --json url -q .url)
+    local release_url=$(gh release view "$version" --repo "northernpowerhouse/northernpowerhouse.github.io" --json url -q .url)
     print_info "Release URL: $release_url"
 }
 
 # Function to copy packages to repository structure
 copy_to_repository_structure() {
     local version="$1"
+    local repo_name="$2"
     print_info "Copying packages to repository structure..."
     
     cd "$PROJECT_DIR"
     
     # Create addon directory
-    mkdir -p repository/pvr.jellyfin
+    mkdir -p repository/${repo_name}
     
     # Copy addon package
-    if [ -f "pvr.jellyfin-${version}.zip" ]; then
-        cp "pvr.jellyfin-${version}.zip" "repository/pvr.jellyfin/"
-        print_success "Copied pvr.jellyfin-${version}.zip to repository"
+    if [ -f "${repo_name}-${version}.zip" ]; then
+        cp "${repo_name}-${version}.zip" "repository/${repo_name}/"
+        print_success "Copied ${repo_name}-${version}.zip to repository"
     fi
     
     # Copy repository addon if it exists
-    if [ -f "repository.jellyfin.pvr-${version}.zip" ]; then
-        mkdir -p repository/repository.jellyfin.pvr
-        cp "repository.jellyfin.pvr-${version}.zip" "repository/repository.jellyfin.pvr/"
-        print_success "Copied repository.jellyfin.pvr-${version}.zip to repository"
+    if [ -f "repository.northernpowerhouse-${version}.zip" ]; then
+        mkdir -p repository/repository.northernpowerhouse
+        cp "repository.northernpowerhouse-${version}.zip" "repository/repository.northernpowerhouse/"
+        print_success "Copied repository.northernpowerhouse-${version}.zip to repository"
     fi
 }
 
 # Function to update repository metadata (addons.xml)
 update_repository_metadata() {
     local version="$1"
+    local repo_name="$2"
     print_info "Updating repository metadata (addons.xml)..."
     
     cd "$PROJECT_DIR"
     
     # Generate addons.xml with current version
-    if bash "$PROJECT_DIR/scripts/update_addons_xml.sh" "$version"; then
+    if bash "$PROJECT_DIR/scripts/update_addons_xml.sh" "$version" "$repo_name"; then
         print_success "Repository metadata updated"
         
         # Copy packages to repository structure
-        copy_to_repository_structure "$version"
+        copy_to_repository_structure "$version" "$repo_name"
         
         # Check if anything changed
         if git diff --quiet repository/ 2>/dev/null && ! git ls-files --others --exclude-standard repository/ | grep -q .; then
@@ -560,10 +574,10 @@ update_repository_metadata() {
                 
                 # Push to remote
                 print_info "Pushing to GitHub..."
-                if git push; then
+                if git push --repo "https://github.com/northernpowerhouse/northernpowerhouse.github.io.git"; then
                     print_success "Repository pushed to GitHub"
                     print_info "Packages available at:"
-                    echo "  https://raw.githubusercontent.com/northernpowerhouse/pvr.jellyfin/main/repository/pvr.jellyfin/pvr.jellyfin-${version}.zip"
+                    echo "  https://raw.githubusercontent.com/northernpowerhouse/northernpowerhouse.github.io/main/repository/${repo_name}/${repo_name}-${version}.zip"
                     return 0
                 else
                     print_error "Failed to push to GitHub"
@@ -639,6 +653,11 @@ main() {
     VERSION=$(get_version)
     print_info "Building version: $VERSION"
     echo ""
+
+    # Get repo name
+    REPO_NAME=$(get_repo_name)
+    print_info "Building for repo: $REPO_NAME"
+    echo ""
     
     # Check cache integrity before building
     if ! check_volume_integrity; then
@@ -684,7 +703,7 @@ main() {
     # Package addon
     if [ $BUILD_FAILED -eq 0 ]; then
         print_info "Step 3/6: Packaging addon..."
-        if ! package_addon "$VERSION"; then
+        if ! package_addon "$VERSION" "$REPO_NAME"; then
             BUILD_FAILED=1
         fi
     fi
@@ -725,7 +744,7 @@ main() {
     # Update repository metadata (addons.xml) and commit BEFORE creating release
     if [ $BUILD_FAILED -eq 0 ]; then
         print_info "Step 5/6: Updating repository metadata..."
-        if ! update_repository_metadata "$VERSION"; then
+        if ! update_repository_metadata "$VERSION" "$REPO_NAME"; then
             print_warning "Failed to update repository metadata (non-fatal)"
         fi
     fi
@@ -733,7 +752,7 @@ main() {
     # Create release AFTER repository is updated
     if [ $BUILD_FAILED -eq 0 ]; then
         print_info "Step 6/6: Creating GitHub release..."
-        if ! create_release "$VERSION"; then
+        if ! create_release "$VERSION" "$REPO_NAME"; then
             BUILD_FAILED=1
         fi
     fi
@@ -789,12 +808,12 @@ main() {
         echo "================================================================"
         echo ""
         print_success "Packages created:"
-        echo "  - pvr.jellyfin-${VERSION}.zip"
-        if [ -f "$PROJECT_DIR/repository.jellyfin.pvr-${VERSION}.zip" ]; then
+        echo "  - ${REPO_NAME}-${VERSION}.zip"
+        if [ -f "$PROJECT_DIR/repository.northernpowerhouse-${VERSION}.zip" ]; then
             if [ -f "$PROJECT_DIR/.last-repo-hash" ]; then
-                echo "  - repository.jellyfin.pvr-${VERSION}.zip (cached from previous build)"
+                echo "  - repository.northernpowerhouse-${VERSION}.zip (cached from previous build)"
             else
-                echo "  - repository.jellyfin.pvr-${VERSION}.zip"
+                echo "  - repository.northernpowerhouse-${VERSION}.zip"
             fi
         fi
         echo ""
@@ -803,9 +822,9 @@ main() {
         print_info "Next build will use version: $NEW_VERSION"
         echo ""
         print_info "To install in Kodi:"
-        echo "  1. Download repository.jellyfin.pvr-${VERSION}.zip from the release"
+        echo "  1. Download repository.northernpowerhouse-${VERSION}.zip from the release"
         echo "  2. Install it in Kodi (Settings > Add-ons > Install from zip file)"
-        echo "  3. Install pvr.jellyfin from the repository"
+        echo "  3. Install ${REPO_NAME} from the repository"
         echo ""
         print_info "Build log saved to: $BUILD_LOG"
         

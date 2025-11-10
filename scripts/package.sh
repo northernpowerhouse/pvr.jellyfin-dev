@@ -6,16 +6,17 @@ set -e
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 VERSION="${1:-1.0.0}"
+REPO_NAME="${2:-pvr.jellyfin}"
 
 # Allow overriding platform and library filename from env (useful for CI)
 PLATFORM="${PLATFORM:-all}"
 LIBRARY_FILENAME="${LIBRARY_FILENAME:-pvr.jellyfin.so}"
 
-echo "Packaging pvr.jellyfin addon version $VERSION..."
+echo "Packaging ${REPO_NAME} addon version $VERSION..."
 
 # Create package directory
 PACKAGE_DIR="$PROJECT_DIR/package"
-ADDON_DIR="$PACKAGE_DIR/pvr.jellyfin"
+ADDON_DIR="$PACKAGE_DIR/${REPO_NAME}"
 
 rm -rf "$PACKAGE_DIR"
 mkdir -p "$ADDON_DIR"
@@ -50,9 +51,9 @@ sed "s/@LIBRARY_FILENAME@/${LIBRARY_FILENAME}/g" \
 
 # Create zip
 cd "$PACKAGE_DIR"
-ZIP_NAME="pvr.jellyfin-$VERSION.zip"
+ZIP_NAME="${REPO_NAME}-$VERSION.zip"
 echo "Creating $ZIP_NAME..."
-zip -r "$PROJECT_DIR/$ZIP_NAME" pvr.jellyfin
+zip -r "$PROJECT_DIR/$ZIP_NAME" "${REPO_NAME}"
 
 echo "Package created: $PROJECT_DIR/$ZIP_NAME"
 
